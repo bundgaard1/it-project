@@ -19,8 +19,8 @@
 
 ### Phase 4: Run the Experiments (The "Discoveries")
 * [x] **Experiment 1 (Rate vs. Distortion):** Train your pipeline multiple times, changing the value of $\beta$ each time (e.g., test values between $10^{-4}$ and $10^{-2}$). Record how the classification accuracy drops as you force the network to compress the data more. (beta_sweep.py created in experiments/)
-* [ ] **Experiment 2 (Channel Robustness):** Test your trained models under different simulated channel conditions by adjusting the noise variance $\sigma^2$ to simulate PSNR levels like 10 dB, 15 dB, and 20 dB. 
-* [ ] **Run the Baseline:** For comparison, train a standard Joint Source-Channel Coding (DeepJSCC) model using *only* cross-entropy loss. 
+* [x] **Experiment 2 (Channel Robustness):** Test your trained models under different simulated channel conditions by adjusting the noise variance $\sigma^2$ to simulate PSNR levels like 10 dB, 15 dB, and 20 dB. (channel_robustness.py created in experiments/)
+* [x] **Run the Baseline:** For comparison, train a standard Joint Source-Channel Coding (DeepJSCC) model using *only* cross-entropy loss. (deepjscc_baseline.py created in experiments/)
 
 ### Phase 5: Draft the Report
 * [ ] **Plot the Tradeoff:** Create graphs showing Classification Accuracy vs. Communication Latency (or feature dimension) for your VIB method compared to the baseline.
