@@ -14,6 +14,7 @@ class Transmitter(nn.Module):
         x = x.view(x.size(0), -1) # Flatten MNIST
         x = F.relu(self.fc1(x))
         mu = self.fc_mu(x)
+        mu = torch.tanh(mu)  # Power constraint: constrain to [-1, 1]
         log_var = self.fc_std(x) # We use log_var for numerical stability
         return mu, log_var
 
