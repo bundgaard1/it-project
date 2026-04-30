@@ -5,7 +5,15 @@
 **Format:** Written report detailing all discoveries, with no page limit
 **Core Theme:** Simulating a task-oriented communication system using the Information Bottleneck principle.
 
----
+
+Summary Table for your Introduction:
+Aspect          Feature in your Project
+---------------------------------------
+Goal            Extract only task-relevant "meaning" (Semantic)
+Constraint      Noisy Gaussian Channel (Bottleneck)
+Mechanism       Probabilistic Encoder/Decoder (Generative)
+Optimization    VIB Loss Function (Information Theory)
+
 
 ## 1. The System Architecture (Transmitter $\rightarrow$ Channel $\rightarrow$ Receiver)
 This project simulates a device-edge co-inference system where a mobile device communicates with an edge server. The pipeline consists of three main components:
@@ -56,7 +64,7 @@ The written report will detail the findings from the simulation, focusing on the
 * **Sparsity via Variational Approximation (VFE):** To make the math computable, it uses a Variational Information Bottleneck (VIB) with a log-uniform prior distribution; this naturally identifies and prunes redundant, task-irrelevant dimensions to save bandwidth.
 * **Adaptive Variable-Length Encoding (VL-VFE):** The framework uses dynamic neural networks to adjust the length of the transmitted feature vector based on channel conditions, activating more dimensions when the channel is noisy and fewer when it is clear.
 
----
+--- 
 
 ## 3. The Core Equations & How You Will Use Them
 
@@ -83,3 +91,39 @@ $$\mathcal{L}_{VIB}(\phi,\theta) \simeq \frac{1}{M}\sum_{m=1}^{M}\left\{\frac{1}
     * $ is just the standard Cross-Entropy Loss between your network's prediction and the true label.
     * The **second term** $D_{KL}(...)$ is the Kullback-Leibler divergence penalty. You will calculate this based on the variance of your latent variables. 
     * You will multiply the KL term by $\beta$ and add it to the Cross-Entropy loss. By changing $\beta$ in your training loop, you force the network to either compress the data harder (higher $\beta$) or focus on accuracy (lower $\beta$).
+
+---
+
+## Additions
+
+### 1. The "Vanishing KL" Problem (Implementation Risk)The Weakness: 
+In VIB models, especially with MNIST, there is a high risk of "Posterior Collapse." If $\beta$ is even slightly too high at the start of training, the KL term $D_{KL}(p_{\phi}(\hat{z}|x_{m})||q(\hat{z}))$ will drive the latent representation to match the prior (noise) perfectly, effectively "shutting off" the transmitter. The network stops learning because no information passes through the bottleneck.
+
+**Concrete Alternative - KL Cost Annealing:**
+Do not start with your full $\beta$ value. Start training with $\beta = 0$ for the first few epochs to let the network find a "path" for the classification task, then linearly increase $\beta$ to your target value.
+
+*Alternative Discovery:*
+In your report, document the $\beta$-annealing schedule. Plotting how the loss components stabilize during annealing vs. a constant $\beta$ makes for a very "Master's level" technical insight.
+
+### 2. Refining the "Rate" MetricThe Weakness: 
+
+You mentioned plotting "Classification Accuracy vs. Communication Latency." However, in a simulation, "latency" is a proxy variable that depends on your hardware. In Information Theory, we prefer intrinsic metrics.
+
+**Concrete Alternative: Mutual Information Estimation:** 
+Instead of latency, use the Average Bits per Sample or the Dimension of the Latent Space.
+
+*The Sparsity Discovery:*
+Since you are using VIB, if you use a Gaussian prior with learned variance, you can observe Channel Sparsity. Count how many dimensions of $\hat{z}$ have a signal-to-noise ratio near zero.Report Addition: Create a "Latent Heatmap" showing which dimensions of the feature vector $z$ remain active as you increase $\beta$. This proves the VIB is actually "pruning" irrelevant features
+ 
+### 3. The Baseline Comparison (The "So What?" Factor)The Weakness: 
+Comparing VIB to a standard DeepJSCC (Cross-Entropy only) is good, but DeepJSCC is already quite robust. To make your "Discoveries" stand out, you need to show where VIB specifically wins.
+
+**Concrete Alternative:The "Out-of-Distribution" (OOD) Test:** 
+VIB is known for better generalization. Train your model on standard MNIST, but test it on MNIST-C (Corrupted MNIST) or rotated digits.
+
+*The Discovery:*
+Show that the VIB-constrained model (which was forced to ignore "nuisance" pixels to save rate) is more robust to input noise than a standard network that overfits to the background.
+
+*Updated Mathematical Tooling*
+Since you are using MNIST and a $Tanh$ constraint ($P=1$), ensure your KL calculation reflects the specific prior you choose. If you use a standard Normal prior $q(z) = \mathcal{N}(0, 1)$, but your $Tanh$ limits $z$ to $[-1, 1]$, there will be a permanent mismatch.Suggestion: Consider using a Uniform Prior or scaling your latent space so the variance can naturally settle. If you stick with Gaussian, remember the analytical KL for two Gaussians:$$D_{KL}(\mathcal{N}(\mu, \sigma^2) || \mathcal{N}(0, 1)) = \frac{1}{2} \left( \mu^2 + \sigma^2 - 1 - \ln(\sigma^2) \right)$$
+

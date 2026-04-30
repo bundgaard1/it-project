@@ -2,37 +2,21 @@ import torch
 import numpy as np
 from src.transmitter import Transmitter
 from src.receiver import Receiver
-from src.channel import Channel
-from src.training import train_model
-from utils import load_data
-
-def test_channel_conditions(noise_levels, model, data_loader):
-    results = {}
-    for noise_level in noise_levels:
-        channel = Channel(noise_level)
-        receiver = Receiver()
-        
-        # Simulate the testing process
-        accuracy = 0
-        for inputs, labels in data_loader:
-            transmitted_features = model.transmit(inputs)
-            noisy_features = channel(transmitted_features)
-            predictions = receiver.predict(noisy_features)
-            accuracy += (predictions.argmax(dim=1) == labels).float().mean().item()
-        
-        results[noise_level] = accuracy / len(data_loader)
-    
-    return results
+from src.channel import ChannelModel
+from src.training import evaluate_VFE, train_VFE
+from src.utils import get_mnist_dataloaders
 
 if __name__ == "__main__":
-    # Load the model and data
-    model = Transmitter()
-    data_loader = load_data()
     
-    # Define noise levels to test
-    noise_levels = [0.1, 0.5, 1.0]  # Example noise levels
-    results = test_channel_conditions(noise_levels, model, data_loader)
+    transmitter_model = Transmitter(128, 20)
+    channel_model = ChannelModel(snr_db=50)
+    receiver_model = Receiver(20, 25, 10)
     
-    # Print results
-    for noise_level, accuracy in results.items():
-        print(f"Noise Level: {noise_level}, Accuracy: {accuracy:.4f}")
+    train_loader, test_loader = get_mnist_dataloaders(num_train_points=5000)
+    
+    optimizer = torch.optim.Adam(
+        list(transmitter_model.parameters()) + list(receiver_model.parameters()),
+        lr=0.003
+    )
+    train_VFE(transmitter_model, receiver_model, channel_model, train_loader, optimizer, num_epochs=10)
+    evaluate_VFE(transmitter_model, receiver_model, channel_model, test_loader)

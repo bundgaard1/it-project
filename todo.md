@@ -26,3 +26,6 @@
 * [ ] **Plot the Tradeoff:** Create graphs showing Classification Accuracy vs. Communication Latency (or feature dimension) for your VIB method compared to the baseline.
 * [ ] **Analyze the Noise Robustness:** Create a table showing how well your model maintains accuracy at low PSNR compared to the baseline.
 * [ ] **Write it up:** Compile your methodology, math, and plots into the final report, making sure to report all the discoveries you have found (there is no page limit).
+
+
+
