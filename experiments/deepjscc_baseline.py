@@ -27,7 +27,7 @@ def train_deepjscc(num_epochs=50, snr_db=50, latent_dim=20, num_train_points=500
 
     optimizer = torch.optim.Adam(
         list(transmitter_model.parameters()) + list(receiver_model.parameters()),
-        lr=0.003
+        lr=0.001
     )
 
     train_VFE(
@@ -57,7 +57,7 @@ def test_at_snrs(transmitter_model, receiver_model, test_loader, snr_values):
 
 
 if __name__ == "__main__":
-    snr_values = [10, 15, 20]
+    snr_values = [0, 5, 10, 15, 20]
     latent_dim = 20
 
     transmitter_model, receiver_model, test_loader = train_deepjscc(

@@ -40,13 +40,7 @@ pytorch-neural-sim
    ```
    pip install -r requirements.txt
    ```
-
-3. Configure your settings in `configs/default.yaml` as needed.
-
-## Usage
-
-To run experiments, use the `scripts/run_experiment.py` script. You can modify the parameters in the configuration file or directly in the script to suit your needs.
-
+   
 ## Overview
 
 This project aims to investigate the performance of neural networks in communication scenarios, focusing on how different configurations affect the accuracy and efficiency of data transmission. The experiments will provide insights into the balance between compression and fidelity in deep learning applications.

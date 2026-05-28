@@ -5,7 +5,6 @@
 **Format:** Written report detailing all discoveries, with no page limit
 **Core Theme:** Simulating a task-oriented communication system using the Information Bottleneck principle.
 
-
 Summary Table for your Introduction:
 Aspect          Feature in your Project
 ---------------------------------------
@@ -96,7 +95,8 @@ $$\mathcal{L}_{VIB}(\phi,\theta) \simeq \frac{1}{M}\sum_{m=1}^{M}\left\{\frac{1}
 
 ## Additions
 
-### 1. The "Vanishing KL" Problem (Implementation Risk)The Weakness: 
+### 1. The "Vanishing KL" Problem (Implementation Risk)
+The Weakness: 
 In VIB models, especially with MNIST, there is a high risk of "Posterior Collapse." If $\beta$ is even slightly too high at the start of training, the KL term $D_{KL}(p_{\phi}(\hat{z}|x_{m})||q(\hat{z}))$ will drive the latent representation to match the prior (noise) perfectly, effectively "shutting off" the transmitter. The network stops learning because no information passes through the bottleneck.
 
 **Concrete Alternative - KL Cost Annealing:**
@@ -115,7 +115,8 @@ Instead of latency, use the Average Bits per Sample or the Dimension of the Late
 *The Sparsity Discovery:*
 Since you are using VIB, if you use a Gaussian prior with learned variance, you can observe Channel Sparsity. Count how many dimensions of $\hat{z}$ have a signal-to-noise ratio near zero.Report Addition: Create a "Latent Heatmap" showing which dimensions of the feature vector $z$ remain active as you increase $\beta$. This proves the VIB is actually "pruning" irrelevant features
  
-### 3. The Baseline Comparison (The "So What?" Factor)The Weakness: 
+### 3. The Baseline Comparison (The "So What?" Factor)
+The Weakness: 
 Comparing VIB to a standard DeepJSCC (Cross-Entropy only) is good, but DeepJSCC is already quite robust. To make your "Discoveries" stand out, you need to show where VIB specifically wins.
 
 **Concrete Alternative:The "Out-of-Distribution" (OOD) Test:** 

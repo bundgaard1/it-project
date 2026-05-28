@@ -23,12 +23,10 @@
 
   set page(
     numbering: "arabic",
-    header: none, 
-    footer: none,
   )
 
   // Set the body font.
-  set text(font: "TeX Gyre Termes", size: 10pt, spacing: .35em)
+  set text(font: "TeX Gyre Termes", size: 11pt, spacing: .35em)
 
   // Enums numbering
   set enum(numbering: "1)a)i)")
@@ -70,13 +68,13 @@
     columns: 2,
     paper: paper-size,
     margin:
-      (x: 40pt, top: 40pt, bottom: 60pt)
-    
+      (x: 40pt, top: 40pt, bottom: 60pt),
+      numbering: "1"
   )
 
   // Configure equation numbering and spacing.
   set math.equation(numbering: "(1)")
-  show math.equation: set block(spacing: 1.65em)
+  show math.equation: set block(spacing: 1.25em)
 
   // Configure appearance of equation references
   show ref: it => {
@@ -105,11 +103,12 @@
     top,
     float: true,
     scope: "parent",
-    clearance: 15pt,
+    clearance: 2em,
     {
-      v(4em)
+      v(3em)
+      set align(center)
       show std.title: set par(leading: 0.5em)
-      show std.title: set text(size: 24pt, weight: "regular")
+      show std.title: set text(size: 18pt, weight: "bold")
       show std.title: set block(below: 5.35mm)
       std.title()
 
@@ -142,16 +141,15 @@
       } else if authors.len() == 1 {
         let author = authors.at(0)
         set par(leading: 0.6em)
-        set text(size: 15pt)
+        set text(size: 14pt)
         set block(below: 5.35mm)
-        [By: #author.name - _ #author.id _ ]
+        [#author.name - #author.id ]
       }
 
 
 
-      set align(center)
 
-      line(length:90%, stroke: gray)
+      line(length:100%, stroke: 1pt + rgb("21222C"))
     }
   )
 

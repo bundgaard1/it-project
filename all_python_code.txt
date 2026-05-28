@@ -29,194 +29,467 @@ def get_data_loaders(batch_size=64, train_transform=None, test_transform=None):
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
-from src.training import train_model
-from data.loaders import get_data_loaders
+from src.transmitter import Transmitter
+from src.receiver import Receiver
+from src.channel import ChannelModel
+from src.training import evaluate_VFE, train_VFE
+from src.utils import get_mnist_dataloaders
 
-def beta_sweep(beta_values, num_epochs=50):
+
+def beta_sweep(beta_values, num_epochs=50, snr_db=50, latent_dim=20, num_train_points=5000):
     results = []
 
     for beta in beta_values:
-        print(f"Running experiment with beta: {beta}")
-        
-        # Load data
-        train_loader, test_loader = get_data_loaders()
-        
-        # Train the model with the current beta value
-        accuracy = train_model(train_loader, test_loader, beta=beta, num_epochs=num_epochs)
-        
+        print(f"\nRunning experiment with beta: {beta}")
+
+        transmitter_model = Transmitter(128, latent_dim)
+        channel_model = ChannelModel(snr_db=snr_db)
+        receiver_model = Receiver(latent_dim, 25, 10)
+
+        train_loader, test_loader = get_mnist_dataloaders(
+            batch_size=64, num_train_points=num_train_points
+        )
+
+        optimizer = torch.optim.Adam(
+            list(transmitter_model.parameters()) + list(receiver_model.parameters()),
+            lr=0.001
+        )
+
+        train_VFE(
+            transmitter_model,
+            receiver_model,
+            channel_model,
+            train_loader,
+            optimizer,
+            num_epochs=num_epochs,
+            beta=beta
+        )
+
+        accuracy = evaluate_VFE(transmitter_model, receiver_model, channel_model, test_loader)
         results.append((beta, accuracy))
-    
+
     return results
 
-def plot_results(results):
-    betas, accuracies = zip(*results)
-    
-    plt.figure(figsize=(10, 5))
-    plt.plot(betas, accuracies, marker='o')
-    plt.title('Beta Sweep Results')
-    plt.xlabel('Beta Value')
-    plt.ylabel('Classification Accuracy')
-    plt.xscale('log')
-    plt.grid()
-    plt.show()
 
 if __name__ == "__main__":
-    beta_values = np.logspace(-4, -2, num=5)
-    results = beta_sweep(beta_values)
-    plot_results(results)
+    beta_values = [0, 0.01, 0.1, 1]
+    print(f"Beta values to sweep: {beta_values}")
+
+    results = beta_sweep(beta_values, num_epochs=50, snr_db=20, latent_dim=20)
+
+    betas, accuracies = zip(*results)
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(betas, accuracies, marker='o')
+    plt.xscale('log')
+    plt.xlabel('Beta')
+    plt.ylabel('Classification Accuracy')
+    plt.title('Rate vs. Distortion: Accuracy vs. Beta')
+    plt.grid(True, alpha=0.3)
+    plt.savefig('./experiments/beta_sweep_results.png', dpi=150)
+    plt.show()
+
+    print("\nResults:")
+    for beta, acc in results:
+        print(f"Beta: {beta:.6f}, Accuracy: {acc:.4f}")
+
+===== ./experiments/channel_robustness.py =====
+import torch
+import numpy as np
+import matplotlib.pyplot as plt
+from src.transmitter import Transmitter
+from src.receiver import Receiver
+from src.channel import ChannelModel
+from src.training import evaluate_VFE, train_VFE
+from src.utils import get_mnist_dataloaders
+
+
+def channel_robustness_test(beta_values, snr_values, num_epochs=50, latent_dim=20, num_train_points=5000):
+    """
+    Train VIB models with different beta values and test at different SNR levels.
+
+    Returns:
+        dict: {beta: [(snr, accuracy), ...], ...}
+    """
+    results = {beta: [] for beta in beta_values}
+
+    for beta in beta_values:
+        print(f"\n{'='*60}")
+        print(f"Training model with beta={beta}")
+        print(f"{'='*60}")
+
+        transmitter_model = Transmitter(128, latent_dim)
+        channel_model = ChannelModel(snr_db=50)
+        receiver_model = Receiver(latent_dim, 25, 10)
+
+        train_loader, test_loader = get_mnist_dataloaders(
+            batch_size=64, num_train_points=num_train_points
+        )
+
+        optimizer = torch.optim.Adam(
+            list(transmitter_model.parameters()) + list(receiver_model.parameters()),
+            lr=0.001
+        )
+
+        train_VFE(
+            transmitter_model,
+            receiver_model,
+            channel_model,
+            train_loader,
+            optimizer,
+            num_epochs=num_epochs,
+            target_beta=beta
+        )
+
+        print(f"\nTesting model (beta={beta}) at different SNR levels...")
+        for snr in snr_values:
+            test_channel = ChannelModel(snr_db=snr)
+            accuracy = evaluate_VFE(transmitter_model, receiver_model, test_channel, test_loader)
+            results[beta].append((snr, accuracy))
+            print(f"  SNR: {snr} dB -> Accuracy: {accuracy:.4f}")
+
+    return results
+
+
+def plot_channel_robustness(results, save_path='./experiments/channel_robustness_results.png'):
+    plt.figure(figsize=(10, 6))
+
+    for beta, snr_acc_pairs in results.items():
+        snrs, accuracies = zip(*snr_acc_pairs)
+        plt.plot(snrs, accuracies, marker='o', label=f'β={beta:.0e}')
+
+    plt.xlabel('SNR (dB)')
+    plt.ylabel('Classification Accuracy')
+    plt.title('Channel Robustness: Accuracy vs SNR for Different β Values')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.savefig(save_path, dpi=150)
+    print(f"\nPlot saved to: {save_path}")
+    plt.show()
+
+
+if __name__ == "__main__":
+    beta_values = [0, 0.01, 0.03, 0.1]
+    snr_values = [5, 10, 20, 30]
+
+    print("Starting Channel Robustness Experiment")
+    print(f"Beta values: {beta_values}")
+    print(f"SNR values: {snr_values}")
+
+    results = channel_robustness_test(beta_values, snr_values, num_epochs=50, latent_dim=20)
+
+    print("\n" + "="*60)
+    print("RESULTS TABLE")
+    print("="*60)
+    print("Beta\tSNR (dB)\tAccuracy")
+    print("-"*60)
+    for beta, snr_acc_pairs in results.items():
+        for snr, acc in snr_acc_pairs:
+            print(f"{beta:.6f}\t{snr}\t\t{acc:.4f}")
+
+    plot_channel_robustness(results)
+
 ===== ./experiments/channel_tests.py =====
 import torch
 import numpy as np
 from src.transmitter import Transmitter
-from src.receiver import ReceiverNetwork
+from src.receiver import Receiver
 from src.channel import ChannelModel
-from src.training import train_model
-from src.utils import load_data
-
-def test_channel_conditions(noise_levels, model, data_loader):
-    results = {}
-    for noise_level in noise_levels:
-        channel = ChannelModel(noise_level)
-        receiver = ReceiverNetwork(input_dim=128, output_dim=10)  # Adjust dimensions as needed 
-        
-        # Simulate the testing process
-        accuracy = 0
-        for inputs, labels in data_loader:
-            transmitted_features = model.transmit(inputs)
-            signaml_from_channel = channel(transmitted_features)
-            predictions = receiver(signaml_from_channel)
-            accuracy += (predictions.argmax(dim=1) == labels).float().mean().item()
-        
-        results[noise_level] = accuracy / len(data_loader)
-    
-    return results
+from src.training import evaluate_VFE, train_VFE
+from src.utils import get_mnist_dataloaders
 
 if __name__ == "__main__":
-    # Load the model and data
-    model = Transmitter()
-    data_loader = load_data()
     
-    # Define noise levels to test
-    noise_levels = [0.1, 0.5, 1.0]  # Example noise levels
-    results = test_channel_conditions(noise_levels, model, data_loader)
+    transmitter_model = Transmitter(128, 20)
+    channel_model = ChannelModel(snr_db=50)
+    receiver_model = Receiver(20, 25, 10)
     
-    # Print results
-    for noise_level, accuracy in results.items():
-        print(f"Noise Level: {noise_level}, Accuracy: {accuracy:.4f}")
-===== ./scripts/run_experiment.py =====
-import argparse
-import yaml
-from src.training import train_model
-from data.loaders import get_data_loaders
+    train_loader, test_loader = get_mnist_dataloaders(num_train_points=5000)
+    
+    optimizer = torch.optim.Adam(
+        list(transmitter_model.parameters()) + list(receiver_model.parameters()),
+        lr=0.003
+    )
+    train_VFE(transmitter_model, receiver_model, channel_model, train_loader, optimizer, num_epochs=10)
+    evaluate_VFE(transmitter_model, receiver_model, channel_model, test_loader)
+
+===== ./experiments/deepjscc_baseline.py =====
+import torch
+import numpy as np
+import matplotlib.pyplot as plt
 from src.transmitter import Transmitter
 from src.receiver import Receiver
+from src.channel import ChannelModel
+from src.training import evaluate_VFE, train_VFE
+from src.utils import get_mnist_dataloaders
 
-def main(config_path):
-    # Load configuration
-    with open(config_path, 'r') as file:
-        config = yaml.safe_load(file)
 
-    # Initialize data loaders
-    train_loader, test_loader = get_data_loaders(config['data'])
+def train_deepjscc(num_epochs=50, snr_db=50, latent_dim=20, num_train_points=5000):
+    """
+    Train DeepJSCC baseline model (beta=0, no KL term).
+    Uses only cross-entropy loss for comparison with VIB.
+    """
+    print("\n" + "="*60)
+    print("Training DeepJSCC Baseline (beta=0, no KL term)")
+    print("="*60)
 
-    # Initialize models
-    transmitter = Transmitter(config['model'])
-    receiver = Receiver(config['model'])
+    transmitter_model = Transmitter(128, latent_dim)
+    channel_model = ChannelModel(snr_db=snr_db)
+    receiver_model = Receiver(latent_dim, 25, 10)
 
-    # Train the model
-    train_model(transmitter, receiver, train_loader, test_loader, config['training'])
+    train_loader, test_loader = get_mnist_dataloaders(
+        batch_size=64, num_train_points=num_train_points
+    )
+
+    optimizer = torch.optim.Adam(
+        list(transmitter_model.parameters()) + list(receiver_model.parameters()),
+        lr=0.001
+    )
+
+    train_VFE(
+        transmitter_model,
+        receiver_model,
+        channel_model,
+        train_loader,
+        optimizer,
+        num_epochs=num_epochs,
+        beta=0.0,
+        beta_annealing=False
+    )
+
+    return transmitter_model, receiver_model, test_loader
+
+
+def test_at_snrs(transmitter_model, receiver_model, test_loader, snr_values):
+    """Test a trained model at different SNR values."""
+    results = []
+
+    for snr in snr_values:
+        test_channel = ChannelModel(snr_db=snr)
+        accuracy = evaluate_VFE(transmitter_model, receiver_model, test_channel, test_loader)
+        results.append((snr, accuracy))
+
+    return results
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the neural network experiment.")
-    parser.add_argument('--config', type=str, default='configs/default.yaml', help='Path to the config file.')
-    args = parser.parse_args()
-    
-    main(args.config)
+    snr_values = [0, 5, 10, 15, 20]
+    latent_dim = 20
+
+    transmitter_model, receiver_model, test_loader = train_deepjscc(
+        num_epochs=50, snr_db=50, latent_dim=latent_dim
+    )
+
+    print("\nTesting DeepJSCC baseline at different SNR levels...")
+    results = test_at_snrs(transmitter_model, receiver_model, test_loader, snr_values)
+
+    print("\n" + "="*60)
+    print("DeepJSCC Baseline Results")
+    print("="*60)
+    print("SNR (dB)\tAccuracy")
+    print("-"*60)
+    for snr, acc in results:
+        print(f"{snr}\t\t{acc:.4f}")
+
+    snrs, accuracies = zip(*results)
+    plt.figure(figsize=(10, 6))
+    plt.plot(snrs, accuracies, marker='o', label='DeepJSCC (β=0)', linewidth=2)
+    plt.xlabel('SNR (dB)')
+    plt.ylabel('Classification Accuracy')
+    plt.title('DeepJSCC Baseline: Accuracy vs SNR')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.savefig('./experiments/deepjscc_baseline_results.png', dpi=150)
+    print("\nPlot saved to: ./experiments/deepjscc_baseline_results.png")
+    plt.show()
+
 ===== ./src/channel.py =====
+import torch
+import math
+
 class ChannelModel(torch.nn.Module):
-    def __init__(self, noise_variance):
+    def __init__(self, snr_db: float):
         super(ChannelModel, self).__init__()
-        self.noise_variance = noise_variance
+        self.snr_db = snr_db
 
     def forward(self, z):
-        noise = torch.randn_like(z) * torch.sqrt(self.noise_variance)
+        signal_power = z.pow(2).mean()
+        noise = torch.randn_like(z) * self.noise_std(signal_power)
         return z + noise
+    
+    def noise_std(self, signal_power):
+        noise_power = signal_power / (10 ** (self.snr_db / 10))
+        return torch.sqrt(noise_power)
+    
+    def snr_sigmoid(self):
+        return 
 ===== ./src/__init__.py =====
 # This file is intentionally left blank.
 ===== ./src/receiver.py =====
+import torch
 import torch.nn as nn
 
 
-class ReceiverNetwork(nn.Module):
-    def __init__(self, input_dim, output_dim):
-        super(ReceiverNetwork, self).__init__()
-        self.fc1 = nn.Linear(input_dim, 128)
-        self.fc2 = nn.Linear(128, 64)
-        self.fc3 = nn.Linear(64, output_dim)
+class Receiver(nn.Module):
+    def __init__(self, input_dim, hidden_dim, output_dim):
+        super(Receiver, self).__init__()
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, output_dim)
         self.activation = nn.ReLU()
 
-    def forward(self, x):
-        x = self.activation(self.fc1(x))
-        x = self.activation(self.fc2(x))
-        x = self.fc3(x)
-        return x
+    @staticmethod
+    def reparameterize(mu, log_var):
+        std = torch.exp(0.5 * log_var)
+        eps = torch.randn_like(std)
+        return mu + eps * std
 
-def load_receiver_model(input_dim, output_dim):
-    model = ReceiverNetwork(input_dim, output_dim)
-    return model
+    def forward(self, z_or_mu, log_var=None):
+        # If log_var is provided, treat z_or_mu as mu from the transmitter
+        if log_var is not None:
+            x = self.reparameterize(z_or_mu, log_var)
+        else:
+            x = z_or_mu
+
+        if x.dim() > 2:
+            x = x.view(x.size(0), -1)
+
+        x = self.activation(self.fc1(x))
+        x = self.fc2(x)
+        return x
 ===== ./src/training.py =====
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import torch.nn.functional as F
 
-def train_model(model, train_loader, criterion, optimizer, num_epochs):
-    model.train()
+from src.channel import ChannelModel
+from src.receiver import Receiver
+from src.transmitter import Transmitter
+
+def train_VFE(transmitter_model: Transmitter,
+              receiver_model: Receiver,
+              channel_model: ChannelModel,
+              train_loader,
+              optimizer,
+              num_epochs,
+              beta=0.0,
+              beta_annealing=True,
+              target_beta=None):
+
+    if target_beta is None:
+        target_beta = beta
+
+    transmitter_model.train()
+    receiver_model.train()
+
     for epoch in range(num_epochs):
         running_loss = 0.0
+
+        # Beta annealing: start at 0, linearly increase to target_beta
+        if beta_annealing:
+            current_beta = target_beta * min(1.0, (epoch + 1) / 20)
+        else:
+            current_beta = beta
+
         for inputs, labels in train_loader:
             optimizer.zero_grad()
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            loss.backward()
-            optimizer.step()
-            running_loss += loss.item()
-        
-        print(f'Epoch [{epoch+1}/{num_epochs}], Loss: {running_loss/len(train_loader):.4f}')
 
-def evaluate_model(model, test_loader, criterion):
-    model.eval()
-    total_loss = 0.0
+            # 1. Encode & Sample
+            mu, log_var = transmitter_model(inputs)
+            z = transmitter_model.reparameterize(mu, log_var)
+
+            # 2. Add Channel Noise
+            z = channel_model(z)
+
+            # 3. Decode
+            outputs = receiver_model(z)
+
+            # 4. Calculate Losses
+            class_loss = F.cross_entropy(outputs, labels)
+
+            # Analytical KL Divergence for N(mu, sigma) || N(0, 1)
+            kl_loss = -0.5 * torch.sum(1 + log_var - mu.pow(2) - log_var.exp())
+            # approximation from [Edge]
+            k1 = 0.63576
+            k2 = 1.87320
+            k3 = 1.48695
+            a = 
+            kl_loss = k1 * torch.sigmoid
+
+            
+            kl_loss = kl_loss / inputs.size(0) # Normalize by batch size
+
+            total_loss = class_loss + current_beta * kl_loss
+
+            total_loss.backward()
+            optimizer.step()
+
+            running_loss += total_loss.item()
+
+        print(f'Epoch [{epoch+1}/{num_epochs}], Beta: {current_beta:.6f}, Loss: {running_loss/len(train_loader):.4f}')
+        
+        #print direction of parameters
+
+def evaluate_VFE(transmitter_model: Transmitter,
+                 receiver_model: Receiver,
+                 channel_model: ChannelModel,
+                 test_loader):
+    transmitter_model.eval()
+    receiver_model.eval()
     correct = 0
     total = 0
     with torch.no_grad():
         for inputs, labels in test_loader:
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            total_loss += loss.item()
+            mu, log_var = transmitter_model(inputs)
+            z = transmitter_model.reparameterize(mu, log_var)
+            z = channel_model(z)
+            outputs = receiver_model(z)
             _, predicted = torch.max(outputs.data, 1)
             total += labels.size(0)
             correct += (predicted == labels).sum().item()
-    
-    accuracy = 100 * correct / total
-    print(f'Test Loss: {total_loss/len(test_loader):.4f}, Accuracy: {accuracy:.2f}%')
+
+    accuracy = correct / total
+    print(f'Accuracy on test set: {accuracy:.4f}')
+    return accuracy
+
+
+def get_beta_factor(epoch):
+    # Linearly increase beta factor from 0 to 1 over first 20 epochs
+    return min(1.0, epoch / 20)
+
+
+# Inside training loop:
+# current_beta = target_beta * get_beta_factor(epoch, num_epochs)
+# total_loss = class_loss + current_beta * kl_loss
 ===== ./src/transmitter.py =====
 import torch.nn as nn
 import torch.nn.functional as F
+import torch
 
 class Transmitter(nn.Module):
-    def __init__(self, input_dim, hidden_dim, output_dim):
+    def __init__(self, hidden_dim, latent_dim):
         super(Transmitter, self).__init__()
-        self.fc1 = nn.Linear(input_dim, hidden_dim)
-        self.fc2 = nn.Linear(hidden_dim, output_dim)
-        self.tanh = nn.Tanh()
 
-    def forward(self, x):
-        x = self.fc1(x)
-        x = F.relu(x)
-        x = self.fc2(x)
-        x = self.tanh(x)  # Power constraint
-        return x
+        self.fc1 = nn.Linear(28 * 28, hidden_dim)
+        self.fc_mu = nn.Linear(hidden_dim, latent_dim)
+        self.fc_std = nn.Linear(hidden_dim, latent_dim)
+
+    def forward(self, x: torch.Tensor):
+        x = x.view(x.size(0), -1) # Flatten MNIST
+        x = F.relu(self.fc1(x))
+        mu = self.fc_mu(x)
+        mu = torch.tanh(mu)  # Power constraint: constrain to [-1, 1]
+        log_var = self.fc_std(x) # We use log_var for numerical stability
+        return mu, log_var
+
+    def reparameterize(self, mu: torch.Tensor, log_var: torch.Tensor) -> torch.Tensor:
+        std = torch.exp(0.5 * log_var)
+        eps = torch.randn_like(std)
+        return mu + eps * std
 ===== ./src/utils.py =====
+import torch
+
+
 def log_metrics(metrics, filename='metrics.log'):
     with open(filename, 'a') as f:
         for key, value in metrics.items():
@@ -240,7 +513,7 @@ def visualize_metrics(metrics, title='Metrics Visualization'):
     plt.legend()
     plt.show()
 
-def load_data(batch_size=64):
+def get_mnist_dataloaders(batch_size=64, num_train_points=None):
     from torch.utils.data import DataLoader
     from torchvision import datasets, transforms
 
@@ -250,6 +523,10 @@ def load_data(batch_size=64):
     ])
 
     train_dataset = datasets.MNIST(root='./data', train=True, download=True, transform=transform)
+    
+    if num_train_points is not None:
+        train_dataset = torch.utils.data.Subset(train_dataset, list(range(num_train_points)))
+
     test_dataset = datasets.MNIST(root='./data', train=False, download=True, transform=transform)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)

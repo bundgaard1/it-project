@@ -24,7 +24,7 @@ def beta_sweep(beta_values, num_epochs=50, snr_db=50, latent_dim=20, num_train_p
 
         optimizer = torch.optim.Adam(
             list(transmitter_model.parameters()) + list(receiver_model.parameters()),
-            lr=0.003
+            lr=0.001
         )
 
         train_VFE(
@@ -44,10 +44,10 @@ def beta_sweep(beta_values, num_epochs=50, snr_db=50, latent_dim=20, num_train_p
 
 
 if __name__ == "__main__":
-    beta_values = np.logspace(-4, -2, num=5)
+    beta_values = [0, 0.01, 0.1, 1]
     print(f"Beta values to sweep: {beta_values}")
 
-    results = beta_sweep(beta_values, num_epochs=50, snr_db=50, latent_dim=20)
+    results = beta_sweep(beta_values, num_epochs=50, snr_db=20, latent_dim=20)
 
     betas, accuracies = zip(*results)
 
